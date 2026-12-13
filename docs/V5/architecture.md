@@ -2,6 +2,16 @@
 
 V5 builds on the [V4 architecture](../V4/architecture.md). The [issue log](Issues.md) tracks the open design questions.
 
+## Frontend
+
+![Frontend flow for sign-in, subscriptions, checkbox updates, and company search](images/Frontend.png)
+
+When a signed-out visitor first clicks on the site, prompt them to sign in or sign up. After authentication, the frontend supports three flows.
+
+1. **Subscriptions.** Load the signed-in user's subscription list through the CRUD API. When the user deletes a subscription, send the request to CRUD and refresh the list.
+2. **Checkbox.** Send checkbox changes through the CRUD API and display the saved state returned by the API.
+3. **Company search.** Send the company name to CRUD for fuzzy matching. Retry the search after 200 ms as the user types. When a result matches, the user clicks it to save the selection through CRUD. When no result matches, offer **Add New** to start [Company Discovery](#company-discovery).
+
 ## API Gateway
 
 The frontend sends API requests over HTTPS. The frontend host forwards its same-origin API paths to Google Cloud API Gateway. The gateway uses an OpenAPI configuration to route requests to the Django HTTP adapter at a separate backend address. The adapter verifies the gateway service account's ID token and applies Django session, CSRF, and permission checks to user requests. [Google Cloud routing](https://docs.cloud.google.com/api-gateway/docs/passing-data) · [Backend authentication](https://docs.cloud.google.com/api-gateway/docs/securing-backend-services)
@@ -12,7 +22,7 @@ For operations that use the queue, the adapter publishes requests with a request
 
 ## CRUD
 
-As the user types a company name, the frontend retries the search after 200 ms. CRUD searches the User database with a case-insensitive `ILIKE` match and returns company names and URLs. Selecting a result sends the selection to CRUD to update the user's record. Developers use curl to manage Career Site records.
+CRUD handles subscription listing and deletion, checkbox updates, and company selections for the signed-in user. It searches the User database with a case-insensitive `ILIKE` match and returns company names and URLs. Developers use curl to manage Career Site records.
 
 ![Company search, user selection, and developer CRUD](images/CRUD.png)
 
@@ -48,7 +58,7 @@ At the start of each odd-numbered hour in the same time zone, cron reads the Use
 | --- | --- |
 | API Gateway | Routes HTTPS requests to the Django HTTP adapter using a deployed OpenAPI configuration. |
 | Django HTTP adapter | Authenticates requests, publishes work to Redis, and returns the correlated worker response. |
-| CRUD API | Searches company names and manages user records and career sites. |
+| CRUD API | Searches company names, manages subscriptions and checkbox updates, and saves company selections. Supports staff management of career sites. |
 | Company Discovery | Verifies manually entered or automatically proposed career sites and checks for existing records. |
 | Scheduler | Queues crawls on even hours and digests on odd hours. |
 | Crawler | Collects jobs using provider APIs or tested scripts and marks inactive postings. |
@@ -69,7 +79,7 @@ At the start of each odd-numbered hour in the same time zone, cron reads the Use
 | --- | --- | --- |
 | Python, FastAPI, Uvicorn, and Pydantic | Python, Django, and Django REST Framework (DRF) | **Backend.** Serves APIs and task endpoints. The Django HTTP adapter connects gateway routes to Redis Streams. |
 | — | Google Cloud API Gateway with OpenAPI | **API Gateway.** Routes public HTTPS API traffic to the Django backend. |
-| curl and FastAPI's interactive docs | React, TypeScript, Vite, and Django Admin for staff | **Frontend.** Lets users find and follow companies and set job and email preferences. Staff can manage company records and review discovery results in Django Admin. |
+| curl and FastAPI's interactive docs | React, TypeScript, Vite, and Django Admin for staff | **Frontend.** Lets users sign in, manage subscriptions, find and follow companies, and set job and email preferences. Staff can manage company records and review discovery results in Django Admin. |
 | Cloud Tasks shared token for worker endpoints | Google sign-in via django-allauth, Django sessions, and DRF session authentication | **Authentication.** Uses Django sessions and CSRF for same-origin browser API requests. The Django adapter separately verifies the gateway service account's ID token. Worker endpoints use separate service credentials. |
 | — | DRF permissions and ownership checks, plus Django staff permissions | **Authorization.** Limits subscribers to their own records and restricts company management to staff. The API filters subscription lists by the signed-in user and assigns ownership on the server. |
 | MySQL via PyMySQL | PostgreSQL on Google Cloud SQL | **Database.** Supports the `ILIKE` search and stores user preferences, career sites, job listings, and crawler scripts. |
